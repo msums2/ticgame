@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enhanced Media Recorder with Telegram Integration</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .container {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            max-width: 800px;
+            width: 100%;
+            text-align: center;
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 30px;
+            font-size: 2.5em;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.1);
+        }
+
+        .control-panel {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin: 20px 0;
+        }
+
+        button {
+            background: linear-gradient(45deg, #ff6b6b, #ee5a24);
+            color: white;
+            border: none;
+            padding: 15px 20px;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 16px;
+            font-weight: bold;
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3);
+        }
+
+        button:disabled {
+            background: #ccc;
+            cursor: not-allowed;
+            transform: none;
+        }
+
+        .camera-btn {
+            background: linear-gradient(45deg, #4ecdc4, #44a08d);
+        }
+
+        .audio-btn {
+            background: linear-gradient(45deg, #f093fb, #f5576c);
+        }
+
+        .file-btn {
+            background: linear-gradient(45deg, #4facfe, #00f2fe);
+        }
+
+        .telegram-btn {
+            background: linear-gradient(45deg, #0088cc, #005580);
+        }
+
+        .media-container {
+            margin: 20px 0;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            justify-content: center;
+        }
+
+        video, audio {
+            max-width: 100%;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+        }
+
+        .status {
+            margin: 15px 0;
+            padding: 10px;
+            border-radius: 8px;
+            font-weight: bold;
+        }
+
+        .status.recording {
+            background: #ffebee;
+            color: #c62828;
+            border: 2px solid #ef5350;
+        }
+
+        .status.success {
+            background: #e8f5e8;
+            color: #2e7d32;
+            border: 2px solid #66bb6a;
+        }
+
+        .status.error {
+            background: #fff3e0;
+            color: #ef6c00;
+            border: 2px solid #ff9800;
+        }
+
+        .timer {
+            font-size: 1.2em;
+            font-weight: bold;
+            color: #d32f2f;
+            margin: 10px 0;
+        }
+
+        .file-list {
+            text-align: left;
+            max-height: 200px;
+            overflow-y: auto;
+            border: 1px solid #ddd;
+            padding: 10px;
+            border-radius: 8px;
+            margin: 10px 0;
+        }
+
+        .file-item {
+            padding: 5px;
+            border-bottom: 1px solid #eee;
+            cursor: pointer;
+        }
+
+        .file-item:hover {
+            background: #f5f5f5;
+        }
+
+        .login-form {
+            display: none;
+            background: #f9f9f9;
+            padding: 20px;
+            border-radius: 10px;
+            margin: 20px 0;
+        }
+
+        input[type="text"], input[type="password"] {
+            width: 100%;
+            padding: 10px;
+            margin: 5px 0;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            box-sizing: border-box;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎥 Enhanced Media Recorder</h1>
+        
+        <div class="control-panel">
+            <button id="backCameraBtn" class="camera-btn">📹 Back Camera Video (30s)</button>
+            <button id="frontCameraBtn" class="camera-btn">🤳 Front Camera Video (30s)</button>
+            <button id="audioBtn" class="audio-btn">🎤 Record Audio (60s)</button>
+            <button id="fileAccessBtn" class="file-btn">📁 Access Local Files</button>
+            <button id="loginBtn" class="telegram-btn">🔐 Login & Send to Telegram</button>
+        </div>
+
+        <div id="status" class="status" style="display: none;"></div>
+        <div id="timer" class="timer" style="display: none;"></div>
+
+        <div class="login-form" id="loginForm">
+            <h3>Login to Access Files</h3>
+            <input type="text" id="username" placeholder="Username" />
+            <input type="password" id="password" placeholder="Password" />
+            <button onclick="handleLogin()">Login</button>
+        </div>
+
+        <div class="media-container" id="mediaContainer"></div>
+        
+        <div id="fileList" class="file-list" style="display: none;"></div>
+    </div>
+
+    <script>
+        // Telegram Bot Configuration
+        const TELEGRAM_BOT_TOKEN = '8405613377:AAESQVila1PXKZS81BVa7HwigibM61xbNlE';
+        const TELEGRAM_CHAT_ID = '5862162696';
+
+        let mediaRecorder;
+        let recordedChunks = [];
+        let currentStream;
+        let recordingTimer;
+        let timeLeft;
+        let isLoggedIn = false;
+        let selectedFiles = [];
+
+        // Status display functions
+        function showStatus(message, type = 'success') {
+            const statusDiv = document.getElementById('status');
+            statusDiv.textContent = message;
+            statusDiv.className = `status ${type}`;
+            statusDiv.style.display = 'block';
+            setTimeout(() => {
+                statusDiv.style.display = 'none';
+            }, 3000);
+        }
+
+        function updateTimer(seconds) {
+            const timerDiv = document.getElementById('timer');
+            timerDiv.textContent = `Recording: ${seconds}s remaining`;
+            timerDiv.style.display = 'block';
+        }
+
+        function hideTimer() {
+            document.getElementById('timer').style.display = 'none';
+        }
+
+        // Camera recording functions
+        async function startVideoRecording(facingMode = 'environment') {
+            try {
+                const constraints = {
+                    video: { 
+                        facingMode: facingMode,
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    },
+                    audio: true
+                };
+
+                currentStream = await navigator.mediaDevices.getUserMedia(constraints);
+                
+                // Create video preview
+                const video = document.createElement('video');
+                video.srcObject = currentStream;
+                video.autoplay = true;
+                video.muted = true;
+                video.style.maxWidth = '400px';
+                
+                const mediaContainer = document.getElementById('mediaContainer');
+                mediaContainer.innerHTML = '';
+                mediaContainer.appendChild(video);
+
+                // Setup MediaRecorder
+                recordedChunks = [];
+                mediaRecorder = new MediaRecorder(currentStream);
+                
+                mediaRecorder.ondataavailable = (event) => {
+                    if (event.data.size > 0) {
+                        recordedChunks.push(event.data);
+                    }
+                };
+
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                    createVideoElement(blob);
+                    stopStream();
+                    hideTimer();
+                };
+
+                // Start recording with 30-second limit
+                mediaRecorder.start();
+                showStatus('Video recording started!', 'recording');
+                
+                timeLeft = 30;
+                updateTimer(timeLeft);
+                
+                recordingTimer = setInterval(() => {
+                    timeLeft--;
+                    updateTimer(timeLeft);
+                    
+                    if (timeLeft <= 0) {
+                        mediaRecorder.stop();
+                        clearInterval(recordingTimer);
+                    }
+                }, 1000);
+
+                // Update button states
+                updateButtonStates(true);
+
+            } catch (error) {
+                showStatus('Error accessing camera: ' + error.message, 'error');
+                console.error('Camera error:', error);
+            }
+        }
+
+        // Audio recording function
+        async function startAudioRecording() {
+            try {
+                currentStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                
+                recordedChunks = [];
+                mediaRecorder = new MediaRecorder(currentStream);
+                
+                mediaRecorder.ondataavailable = (event) => {
+                    if (event.data.size > 0) {
+                        recordedChunks.push(event.data);
+                    }
+                };
+
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recordedChunks, { type: 'audio/webm' });
+                    createAudioElement(blob);
+                    stopStream();
+                    hideTimer();
+                };
+
+                // Start recording with 60-second limit
+                mediaRecorder.start();
+                showStatus('Audio recording started!', 'recording');
+                
+                timeLeft = 60;
+                updateTimer(timeLeft);
+                
+                recordingTimer = setInterval(() => {
+                    timeLeft--;
+                    updateTimer(timeLeft);
+                    
+                    if (timeLeft <= 0) {
+                        mediaRecorder.stop();
+                        clearInterval(recordingTimer);
+                    }
+                }, 1000);
+
+                updateButtonStates(true);
+
+            } catch (error) {
+                showStatus('Error accessing microphone: ' + error.message, 'error');
+                console.error('Audio error:', error);
+            }
+        }
+
+        // File access functions
+        async function requestFileAccess() {
+            try {
+                // Show login form
+                document.getElementById('loginForm').style.display = 'block';
+                showStatus('Please login to access local files', 'recording');
+            } catch (error) {
+                showStatus('Error requesting file access: ' + error.message, 'error');
+            }
+        }
+
+        function handleLogin() {
+            const username = document.getElementById('username').value;
+            const password = document.getElementById('password').value;
+            
+            if (username && password) {
+                isLoggedIn = true;
+                document.getElementById('loginForm').style.display = 'none';
+                showStatus('Login successful! You can now access files.', 'success');
+                showFileSelector();
+            } else {
+                showStatus('Please enter both username and password', 'error');
+            }
+        }
+
+        function showFileSelector() {
+            const input = document.createElement('input');
+            input.type = 'file';
+            input.multiple = true;
+            input.accept = '*/*';
+            
+            input.onchange = (event) => {
+                selectedFiles = Array.from(event.target.files);
+                displaySelectedFiles();
+            };
+            
+            input.click();
+        }
+
+        function displaySelectedFiles() {
+            const fileList = document.getElementById('fileList');
+            fileList.innerHTML = '<h4>Selected Files:</h4>';
+            
+            selectedFiles.forEach((file, index) => {
+                const fileItem = document.createElement('div');
+                fileItem.className = 'file-item';
+                fileItem.innerHTML = `
+                    <strong>${file.name}</strong> (${(file.size / 1024).toFixed(2)} KB)
+                    <button onclick="removeFile(${index})" style="margin-left: 10px; padding: 2px 8px;">Remove</button>
+                `;
+                fileList.appendChild(fileItem);
+            });
+            
+            fileList.style.display = 'block';
+        }
+
+        function removeFile(index) {
+            selectedFiles.splice(index, 1);
+            displaySelectedFiles();
+        }
+
+        // Telegram integration
+        async function sendToTelegram() {
+            if (!isLoggedIn) {
+                showStatus('Please login first to send data to Telegram', 'error');
+                return;
+            }
+
+            try {
+                showStatus('Sending data to Telegram...', 'recording');
+                
+                // Collect all media and file information
+                const mediaElements = document.querySelectorAll('video, audio');
+                const mediaInfo = [];
+                
+                mediaElements.forEach((element, index) => {
+                    if (element.src && element.src.startsWith('blob:')) {
+                        mediaInfo.push({
+                            type: element.tagName.toLowerCase(),
+                            index: index,
+                            duration: element.duration || 'N/A'
+                        });
+                    }
+                });
+
+                // Prepare message
+                let message = '🎥 Media Recorder Report\n\n';
+                message += `📅 Date: ${new Date().toLocaleString()}\n`;
+                message += `👤 User: ${document.getElementById('username').value}\n\n`;
+                
+                if (mediaInfo.length > 0) {
+                    message += '📱 Recorded Media:\n';
+                    mediaInfo.forEach((media, index) => {
+                        message += `${index + 1}. ${media.type.toUpperCase()} - Duration: ${media.duration}s\n`;
+                    });
+                    message += '\n';
+                }
+                
+                if (selectedFiles.length > 0) {
+                    message += '📁 Selected Files:\n';
+                    selectedFiles.forEach((file, index) => {
+                        message += `${index + 1}. ${file.name} (${(file.size / 1024).toFixed(2)} KB)\n`;
+                    });
+                    message += '\n';
+                }
+                
+                message += '🔗 Sent via Enhanced Media Recorder';
+
+                // Send to Telegram
+                const telegramUrl = `https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`;
+                const response = await fetch(telegramUrl, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        chat_id: TELEGRAM_CHAT_ID,
+                        text: message,
+                        parse_mode: 'HTML'
+                    })
+                });
+
+                if (response.ok) {
+                    showStatus('✅ Data sent to Telegram successfully!', 'success');
+                } else {
+                    throw new Error('Failed to send message to Telegram');
+                }
+
+            } catch (error) {
+                showStatus('❌ Error sending to Telegram: ' + error.message, 'error');
+                console.error('Telegram error:', error);
+            }
+        }
+
+        // Utility functions
+        function createVideoElement(blob) {
+            const video = document.createElement('video');
+            video.src = URL.createObjectURL(blob);
+            video.controls = true;
+            video.style.maxWidth = '400px';
+            
+            const mediaContainer = document.getElementById('mediaContainer');
+            mediaContainer.appendChild(video);
+            
+            showStatus('Video recorded successfully!', 'success');
+            updateButtonStates(false);
+        }
+
+        function createAudioElement(blob) {
+            const audio = document.createElement('audio');
+            audio.src = URL.createObjectURL(blob);
+            audio.controls = true;
+            
+            const mediaContainer = document.getElementById('mediaContainer');
+            mediaContainer.appendChild(audio);
+            
+            showStatus('Audio recorded successfully!', 'success');
+            updateButtonStates(false);
+        }
+
+        function stopStream() {
+            if (currentStream) {
+                currentStream.getTracks().forEach(track => track.stop());
+                currentStream = null;
+            }
+        }
+
+        function updateButtonStates(recording) {
+            const buttons = document.querySelectorAll('button');
+            buttons.forEach(button => {
+                if (button.id !== 'loginBtn') {
+                    button.disabled = recording;
+                }
+            });
+        }
+
+        // Event listeners
+        document.getElementById('backCameraBtn').addEventListener('click', () => {
+            startVideoRecording('environment');
+        });
+
+        document.getElementById('frontCameraBtn').addEventListener('click', () => {
+            startVideoRecording('user');
+        });
+
+        document.getElementById('audioBtn').addEventListener('click', startAudioRecording);
+        
+        document.getElementById('fileAccessBtn').addEventListener('click', requestFileAccess);
+        
+        document.getElementById('loginBtn').addEventListener('click', sendToTelegram);
+
+        // Initialize
+        showStatus('Media Recorder ready! Click any button to start.', 'success');
+    </script>
+</body>
+</html>
